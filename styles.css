@@ -21,6 +21,19 @@ body, html {
     width: 100%;
     height: 100%;
     display: block;
+    z-index: 1;
+}
+
+/* 雪花画布 */
+#snowCanvas {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    display: block;
+    pointer-events: none;
+    z-index: 0;
 }
 
 #surpriseButton {
@@ -34,6 +47,7 @@ body, html {
     border-radius: 5px;
     cursor: pointer;
     transition: background-color 0.3s;
+    z-index: 2;
 }
 
 #surpriseButton:hover {
@@ -144,36 +158,5 @@ body {
     100% {
         transform: scale(0) translateY(100px);
         opacity: 0;
-    }
-}
-/* 雪花飘落效果 */
-#snowContainer {
-    position: fixed;
-    top: 0;
-    left: 0;
-    width: 100%;
-    height: 100%;
-    overflow: hidden;
-    pointer-events: none;
-    z-index: 1;
-}
-
-.snowflake {
-    position: absolute;
-    top: -10px;
-    color: #ffffff;
-    user-select: none;
-    pointer-events: none;
-    animation-name: snow-fall;
-    animation-timing-function: linear;
-    animation-iteration-count: infinite;
-}
-
-@keyframes snow-fall {
-    0% {
-        transform: translate3d(0, -10px, 0) rotate(0deg);
-    }
-    100% {
-        transform: translate3d(var(--drift, 40px), 100vh, 0) rotate(360deg);
     }
 }

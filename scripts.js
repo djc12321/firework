@@ -1,25 +1,81 @@
 const canvas = document.getElementById('fireworksCanvas');
 const ctx = canvas.getContext('2d');
+const snowCanvas = document.getElementById('snowCanvas');
+const snowCtx = snowCanvas.getContext('2d');
 
 // 设置画布大小
-canvas.width = window.innerWidth;
-canvas.height = window.innerHeight;
+function resizeCanvases() {
+    canvas.width = window.innerWidth;
+    canvas.height = window.innerHeight;
+    snowCanvas.width = window.innerWidth;
+    snowCanvas.height = window.innerHeight;
+}
+resizeCanvases();
+
+// 如果用户偏好减少动态效果，则不显示雪花
+const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+// 雪花效果
+const SNOW_COUNT = 140;
+const snowflakes = [];
+
+function createSnowflake(randomY = false) {
+    return {
+        x: Math.random() * snowCanvas.width,
+        y: randomY ? Math.random() * snowCanvas.height : -10,
+        radius: Math.random() * 2.5 + 0.8,
+        speedY: Math.random() * 1.2 + 0.5,
+        drift: Math.random() * 0.7 - 0.35,
+        sway: Math.random() * 0.6 + 0.2,
+        phase: Math.random() * Math.PI * 2,
+        alpha: Math.random() * 0.5 + 0.4
+    };
+}
+
+function initSnowflakes() {
+    snowflakes.length = 0;
+    if (reduceMotion) return;
+    for (let i = 0; i < SNOW_COUNT; i++) {
+        snowflakes.push(createSnowflake(true));
+    }
+}
+
+function drawSnow() {
+    snowCtx.clearRect(0, 0, snowCanvas.width, snowCanvas.height);
+    for (const flake of snowflakes) {
+        flake.phase += 0.02;
+        flake.x += flake.drift + Math.sin(flake.phase) * flake.sway;
+        flake.y += flake.speedY;
+
+        if (flake.y > snowCanvas.height + 10) {
+            Object.assign(flake, createSnowflake(), { y: -10 });
+        }
+        if (flake.x < -10) flake.x = snowCanvas.width + 10;
+        else if (flake.x > snowCanvas.width + 10) flake.x = -10;
+
+        snowCtx.beginPath();
+        snowCtx.arc(flake.x, flake.y, flake.radius, 0, Math.PI * 2);
+        snowCtx.fillStyle = `rgba(255, 255, 255, ${flake.alpha})`;
+        snowCtx.fill();
+    }
+}
+
+initSnowflakes();
 
 const fireworks = [];
 
 // 文本设置
 const textLines = [
-    "新年快乐！", "万事顺遂！", "平安喜乐！", "银装素裹千山静",
-    "寒梅傲雪映朝曦", "流云飘渺穿星汉", "新岁初临洒瑞气", "松涛阵阵迎春意",
-    "翠竹摇曳诉岁华", "元宵悬影耀人间", "盈盈笑语贺丰年"
+    "万事顺遂！"
 ];
 
 let currentLine = 0;  // 当前显示的文本
 let showText = false; // 是否显示文本
 
-// 获取背景音乐元素
-const backgroundMusic = document.getElementById('backgroundMusic');
-backgroundMusic.play(); // 播放背景音乐
+// 音频控制
+const bgMusic = document.getElementById('backgroundMusic');
+bgMusic.volume = 0.3;
+document.addEventListener('click', () => bgMusic.play());
 
 // 绘制文本
 function drawText() {
@@ -57,7 +113,13 @@ class Firework {
                 p.x += p.vx;
                 p.y += p.vy;
                 p.vy += 0.05; // Gravity effect
-                p.radius *= 0.98; // Shrinking effect
+                p.radius *= 0.96; // Faster shrinking effect
+
+                // 更新尾迹
+                p.trail.push({ x: p.x, y: p.y, radius: p.radius });
+                if (p.trail.length > 5) { // 限制尾迹长度为5
+                    p.trail.shift();
+                }
 
                 if (p.radius > 0.1) {
                     newParticles.push(p);
@@ -75,6 +137,16 @@ class Firework {
             ctx.fill();
         } else {
             this.particles.forEach(p => {
+                // 绘制尾迹
+                p.trail.forEach((t, index) => {
+                    const alpha = 1 - (index / p.trail.length); // 简化的透明度计算
+                    ctx.beginPath();
+                    ctx.arc(t.x, t.y, t.radius, 0, 2 * Math.PI);
+                    ctx.fillStyle = `rgba(${this.rgbColor[0]}, ${this.rgbColor[1]}, ${this.rgbColor[2]}, ${alpha})`;
+                    ctx.fill();
+                });
+
+                // 绘制粒子
                 ctx.beginPath();
                 ctx.arc(p.x, p.y, p.radius, 0, 2 * Math.PI);
                 ctx.fillStyle = p.color;
@@ -85,7 +157,7 @@ class Firework {
 
     explode() {
         this.exploded = true;
-        const numParticles = 100;
+        const numParticles = 50; // 减少粒子数量
         for (let i = 0; i < numParticles; i++) {
             let angle = Math.random() * 2 * Math.PI;
             let speed = Math.random() * 2 + 1;
@@ -94,8 +166,9 @@ class Firework {
                 y: this.y,
                 vx: Math.cos(angle) * speed,
                 vy: Math.sin(angle) * speed,
-                radius: Math.random() * 3 + 1,
-                color: this.color
+                radius: Math.random() * 2 + 1, // 减小粒子初始大小
+                color: this.color,
+                trail: [] // 添加尾迹数组
             };
             this.particles.push(p);
         }
@@ -104,7 +177,7 @@ class Firework {
 
 // 创建烟花
 function createFireworks() {
-    for (let i = 0; i < 5; i++) {
+    for (let i = 0; i < 3; i++) { // 减少同时生成的烟花数量
         fireworks.push(new Firework());
     }
 }
@@ -117,11 +190,14 @@ function animate() {
     drawText();
 
     // 创建烟花并更新它们
-    if (Math.random() < 0.02) createFireworks();
+    if (Math.random() < 0.01) createFireworks(); // 减少烟花生成频率
     fireworks.forEach(fw => {
         fw.update();
         fw.draw();
     });
+
+    // 绘制雪花
+    if (!reduceMotion) drawSnow();
 
     // 继续绘制下一个帧
     requestAnimationFrame(animate);
@@ -133,7 +209,7 @@ document.getElementById('surpriseButton').addEventListener('click', () => {
     document.getElementById('surpriseButton').style.display = 'none'; // 隐藏按钮
 });
 
-// ** 修正文本切换问题 **
+// ** 修正文本切换问题 **  
 // 控制文本显示顺序，每个文本显示 2 秒
 function displayTextWithInterval() {
     const interval = setInterval(() => {
@@ -159,33 +235,11 @@ document.addEventListener('mousemove', (e) => {
     setTimeout(() => circle.remove(), 1000);  // 1秒后移除光圈
 });
 
+// 窗口大小改变时重新调整画布并重置雪花
+window.addEventListener('resize', () => {
+    resizeCanvases();
+    initSnowflakes();
+});
+
 // 启动动画
 animate();
-// 雪花飘落效果
-function createSnowflakes() {
-    const snowContainer = document.getElementById('snowContainer');
-    const snowflakeCount = 60; // 雪花数量
-
-    for (let i = 0; i < snowflakeCount; i++) {
-        const snowflake = document.createElement('div');
-        snowflake.classList.add('snowflake');
-        snowflake.textContent = '❄';
-
-        // 随机水平位置、大小与透明度
-        snowflake.style.left = Math.random() * 100 + 'vw';
-        snowflake.style.fontSize = (Math.random() * 10 + 8) + 'px';
-        snowflake.style.opacity = Math.random() * 0.6 + 0.4;
-
-        // 随机下落时长 5-10 秒，负延迟让雪花一开始就铺满屏幕
-        const duration = Math.random() * 5 + 5;
-        snowflake.style.animationDuration = duration + 's';
-        snowflake.style.animationDelay = (Math.random() * duration * -1) + 's';
-
-        // 随机横向漂移量
-        snowflake.style.setProperty('--drift', (Math.random() * 80 - 40) + 'px');
-
-        snowContainer.appendChild(snowflake);
-    }
-}
-
-createSnowflakes();
